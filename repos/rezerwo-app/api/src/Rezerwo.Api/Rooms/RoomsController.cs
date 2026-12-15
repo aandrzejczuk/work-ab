@@ -8,7 +8,7 @@ using Rezerwo.Finance.Weeks;
 namespace Rezerwo.Api.Rooms;
 
 [ApiController, Route("rooms")]
-public class RoomsController(Db db) : ControllerBase
+public class RoomsController(Db db, TimeProvider time) : ControllerBase
 {
     [HttpGet]
     public async Task<IEnumerable<Room>> List(
@@ -18,10 +18,33 @@ public class RoomsController(Db db) : ControllerBase
     {
         await using var c = db.Open();
         var rows = await c.QueryAsync<RoomRow>(
-            "SELECT id,office_id,name,capacity,hourly_rate_minor,equipment,is_active "
-                + "FROM rooms WHERE (@officeId IS NULL OR office_id=@officeId) AND is_active=1",
+            "SELECT r.id,r.office_id,r.name,r.capacity,r.hourly_rate_minor,r.equipment,"
+                + "r.is_active,o.time_zone FROM rooms r JOIN offices o ON o.id=r.office_id "
+                + "WHERE (@officeId IS NULL OR r.office_id=@officeId) AND r.is_active=1",
             new { officeId }
         );
+        var now = time.GetUtcNow();
+        var counts = new Dictionary<int, int>();
+        foreach (var office in rows.GroupBy(r => new { r.office_id, r.time_zone }))
+        {
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(office.Key.time_zone);
+            var localNow = TimeZoneInfo.ConvertTime(now, zone).DateTime;
+            var daysSinceMonday = ((int)localNow.DayOfWeek + 6) % 7;
+            var startLocal = localNow.Date.AddDays(-daysSinceMonday).AddHours(6);
+            if (localNow < startLocal)
+                startLocal = startLocal.AddDays(-7);
+            var start = TimeZoneInfo.ConvertTimeToUtc(startLocal, zone);
+            var end = TimeZoneInfo.ConvertTimeToUtc(startLocal.AddDays(7), zone);
+            var officeCounts = await c.QueryAsync<(int roomId, int count)>(
+                "SELECT b.room_id,COUNT(*) FROM bookings b JOIN rooms r ON r.id=b.room_id "
+                    + "WHERE r.office_id=@officeId AND b.status='confirmed' "
+                    + "AND b.starts_at_utc>=@start AND b.starts_at_utc<@end GROUP BY b.room_id",
+                new { officeId = office.Key.office_id, start, end }
+            );
+            foreach (var (roomId, count) in officeCounts)
+                counts[roomId] = count;
+        }
+
         return rows.Select(r => new
             {
                 r,
@@ -39,7 +62,8 @@ public class RoomsController(Db db) : ControllerBase
                 r.r.capacity,
                 r.r.hourly_rate_minor,
                 r.Equipment.Length > 0 ? r.Equipment : null,
-                r.r.is_active != 0
+                r.r.is_active != 0,
+                counts.GetValueOrDefault(r.r.id)
             ));
     }
 
@@ -82,5 +106,6 @@ file sealed record RoomRow(
     int capacity,
     int hourly_rate_minor,
     string? equipment,
-    int is_active
+    int is_active,
+    string time_zone
 );
