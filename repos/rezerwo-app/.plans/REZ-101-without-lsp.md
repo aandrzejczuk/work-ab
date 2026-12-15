@@ -31,8 +31,9 @@ czasową; obie granice należy wyznaczyć lokalnie i osobno przeliczyć na UTC.
   `LocalDay(DateTimeOffset, TimeZoneInfo)` zwraca `DateOnly`, nie chwilę UTC.
   `Bounds(DateOnly, TimeZoneInfo)` zwraca parę wartości `DateTime`.
   W sprawdzonych przypadkach są to lokalne poniedziałki o 06:00 z
-  `DateTimeKind.Unspecified`, a nie granice UTC. Sama data nie wystarcza do
-  rozróżnienia poniedziałku przed 06:00 i po 06:00.
+  `DateTimeKind.Unspecified`, a nie granice UTC. `Bounds` sprawdza jedynie,
+  czy parametr `zone` nie jest `null`; nie przelicza strefy. Sama data nie
+  wystarcza do rozróżnienia poniedziałku przed 06:00 i po 06:00.
 - `OccupancyWindow.ForOffice` wyznacza tydzień od północy, więc nie realizuje
   reguły finansowej 06:00. Nie należy zmieniać jej istniejącego zachowania.
 - `bookings.starts_at_utc` jest w SQLite kolumną `TEXT`; istniejący zapis
@@ -95,5 +96,6 @@ czasową; obie granice należy wyznaczyć lokalnie i osobno przeliczyć na UTC.
 
 Sygnatury i przykładowe wyniki biblioteki sprawdzono przez refleksję .NET,
 bez LSP. Zweryfikowano granice obu biur w poniedziałek przed i po 06:00
-oraz tydzień obejmujący zmianę czasu. Testy implementacji pozostają do
-wykonania po jej napisaniu.
+oraz tydzień obejmujący zmianę czasu. Zachowanie parametru `zone` w `Bounds`
+potwierdzono później przez LSP. Testy implementacji pozostają do wykonania
+po jej napisaniu.
