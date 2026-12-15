@@ -95,6 +95,36 @@ public sealed class WeeklyRoomCountTests
             .GetProperty("weekly_booking_count").GetInt32(), Is.EqualTo(expected));
     }
 
+    [TestCase("2026-03-30T03:59:59Z", 0)]
+    [TestCase("2026-03-30T03:59:59.9999999Z", 0)]
+    [TestCase("2026-03-30T04:00:00Z", 1)]
+    [TestCase("2026-03-30T04:00:00+00:00", 1)]
+    [TestCase("2026-04-06T03:59:59Z", 1)]
+    [TestCase("2026-04-06T03:59:59.9999999Z", 1)]
+    [TestCase("2026-04-06T04:00:00Z", 0)]
+    [TestCase("2026-04-06T04:00:00+00:00", 0)]
+    [TestCase("2026-03-30 04:00:00", 1)]
+    [TestCase("2026-04-06 04:00:00", 0)]
+    public async Task Rooms_compare_each_stored_timestamp_to_week_boundaries(string start, int expected)
+    {
+        using var app = new ApiFactory();
+        app.Clock.AdjustTime(DateTimeOffset.Parse("2026-03-30T12:00:00Z"));
+        using var client = app.CreateClient();
+        await using var db = app.Services.GetRequiredService<Db>().Open();
+        await db.ExecuteAsync("DELETE FROM bookings");
+        await db.ExecuteAsync(
+            "INSERT INTO bookings(room_id,organizer_id,cost_center_id,title,attendees_count,"
+                + "starts_at_utc,ends_at_utc,status,cost_minor,created_at_utc) "
+                + "VALUES(1,7,1,'test',1,@start,'2026-04-07T00:00:00Z','confirmed',0,"
+                + "'2026-03-01T00:00:00Z')",
+            new { start }
+        );
+
+        var rooms = await GetRooms(client, "/rooms?officeId=1");
+        Assert.That(rooms.Single(r => r.GetProperty("id").GetInt32() == 1)
+            .GetProperty("weekly_booking_count").GetInt32(), Is.EqualTo(expected), start);
+    }
+
     private static async Task InsertBooking(
         Microsoft.Data.Sqlite.SqliteConnection db, int roomId, string start, string status = "confirmed"
     )

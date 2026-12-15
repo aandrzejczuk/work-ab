@@ -35,10 +35,12 @@ public class RoomsController(Db db, TimeProvider time) : ControllerBase
                 startLocal = startLocal.AddDays(-7);
             var start = TimeZoneInfo.ConvertTimeToUtc(startLocal, zone);
             var end = TimeZoneInfo.ConvertTimeToUtc(startLocal.AddDays(7), zone);
+            // SQLite stores UTC timestamps with either a space or 'T' between date and time.
             var officeCounts = await c.QueryAsync<(int roomId, int count)>(
                 "SELECT b.room_id,COUNT(*) FROM bookings b JOIN rooms r ON r.id=b.room_id "
                     + "WHERE r.office_id=@officeId AND b.status='confirmed' "
-                    + "AND b.starts_at_utc>=@start AND b.starts_at_utc<@end GROUP BY b.room_id",
+                    + "AND replace(b.starts_at_utc,'T',' ')>=@start "
+                    + "AND replace(b.starts_at_utc,'T',' ')<@end GROUP BY b.room_id",
                 new { officeId = office.Key.office_id, start, end }
             );
             foreach (var (roomId, count) in officeCounts)
